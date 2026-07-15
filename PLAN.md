@@ -1,69 +1,24 @@
 # MiniFeed delivery plan
 
-`PROJECT.md` is the only product-scope authority. This plan orders its P0 work; it does not add P1 or non-goal features.
+`PROJECT.md` is the only product-scope authority. P1 and Non-goals were not implemented.
 
-## Current state
+## Repository state
 
-- Branch: `codex/minifeed-mvp` from `71466b1`
-- Existing user work: the in-progress `docs/DECISIONS.md` edit is incorporated and must remain preserved
-- Remote: existing GitHub `origin`; GitHub CLI is not authenticated, so normal Git credentials will be tested directly before final Push
-- Provider state: public environment names exist, but the application schema and Anonymous Sign-Ins require live provider verification/setup
+- Branch: `codex/minifeed-mvp`, created from existing commit `71466b1`
+- Existing user work: the in-progress `docs/DECISIONS.md` wording was preserved and expanded
+- Remote: existing GitHub `origin`; direct Git credentials are used independently of unauthenticated `gh`
+- Provider: environment names exist, but the remote application schema and Anonymous Sign-Ins are not configured
 
-## Slice 1 - Durable scope and data authorization
+## Slice status
 
-Status: in progress
+1. **Complete - scope and architecture:** P0, acceptance checks, non-goals, operating rules, and decisions recorded.
+2. **Complete - database authorization:** profiles/posts/comments, constraints, indexes, trigger, grants, RLS, cursor RPC, seed, and local assets added.
+3. **Complete - feed read path:** anonymous-session attempt, newest-first 10-item cursor page, deduplicated Load more, cards, and all read states added.
+4. **Complete - detail and comment path:** full comments, loading/empty/error/not-found, shared validation, authenticated create, owner delete, and revalidation added.
+5. **Complete - test and resilience:** Vitest and Playwright specifications added; provider failure timeout and nonblocking public header repaired.
+6. **Complete - local quality:** lockfile install, lint, typecheck, 21 unit tests, production build, 2 executable Playwright tests, and secret scan passed.
+7. **In progress - delivery:** documentation is reconciled; final remote divergence inspection, documentation commit, and normal Push remain.
 
-- Keep `PROJECT.md`, `AGENTS.md`, `DONE.md`, `AI_GUIDE.md`, and decision logs aligned.
-- Add profiles, posts, comments, constraints, indexes, profile trigger, grants, RLS, and a security-invoker compound-cursor feed function.
-- Add idempotent seed SQL with at least 12 posts and repository-owned local images.
-- Verify SQL structure, migration safety by review, asset references, and secret exclusions.
-- Intended commits: scope/docs, then data/RLS/assets.
+## Provider boundary
 
-## Slice 2 - Anonymous session and feed read path
-
-Status: pending
-
-- Add typed Supabase/database boundaries plus cursor encode/decode validation.
-- Attempt anonymous authentication when a cookie session is absent without blocking public reads.
-- Render the first 10 newest posts with counts and recent comments.
-- Load the next compound-cursor page and deduplicate post IDs.
-- Add feed loading, empty, recoverable error, and configuration states.
-- Verify cursor/domain unit tests, lint, and typecheck.
-- Intended commit: responsive feed read flow.
-
-## Slice 3 - Post detail and comment ownership flow
-
-Status: pending
-
-- Render the full post and ordered comment list with loading, empty, error, and route-level 404 states.
-- Create comments through a Server Action with trim and 1..200-character validation; preserve input on failure and prevent duplicate submission.
-- Delete only the current user's comment after confirmation; check identity on the server and rely on RLS as the final boundary.
-- Revalidate feed/detail after mutations so reload reflects database state.
-- Verify focused validation/action tests, lint, and typecheck.
-- Intended commit: post detail and comment workflow.
-
-## Slice 4 - Test harness and quality repair
-
-Status: pending
-
-- Pin compatible installed package versions and add Vitest plus Playwright without adding a second UI system.
-- Add unit cases for cursor, merge/deduplication, comment validation, and owner presentation logic.
-- Add Playwright specifications for feed/detail, validation, persistence, owner delete, non-owner protection, and 404; skip only when the required live provider marker is absent.
-- Repair ESLint generated-directory scanning, remote font build dependency, and Turbopack root warning.
-- Run `npm ci`, lint, typecheck, unit tests, build, and executable Playwright checks.
-- Intended commit: test and tooling coverage.
-
-## Slice 5 - Documentation, review, and delivery
-
-Status: pending
-
-- Replace starter README with implemented setup, migration/seed, anonymous auth, testing, deployment, and limitations.
-- Reconcile `DONE.md`, decisions, AI verification, and progress with command evidence and real commit hashes.
-- Run read-only correctness/security/accessibility review, full quality gate, secret scan, and staged/unstaged diff review.
-- Fetch `origin`, inspect divergence, create final documentation commit, and normal Push `codex/minifeed-mvp`.
-- Intended commit: final setup and verification records.
-
-## Manual/provider boundary
-
-- Applying repository SQL, enabling Supabase Anonymous Sign-Ins, live persistence/RLS E2E, and Vercel provider configuration can be marked blocked only after the local implementation and non-provider checks are complete.
-- No provider blocker may prevent local code, test specifications, docs, commits, or a direct normal Git Push attempt.
+Applying migration/seed and enabling Anonymous Sign-Ins require Supabase project authority. Consequently, four live Playwright cases for feed pagination, responsive happy path, comment persistence/owner deletion, and non-owner RLS rejection were written but skipped. This does not block code, static/unit verification, local commits, or Git Push.

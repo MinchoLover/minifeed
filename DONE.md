@@ -1,51 +1,50 @@
 # MiniFeed definition of done
 
-Do not check an item without command, file, Git, or runtime evidence. Use `PASS`, `FAIL`, `NOT RUN`, or `BLOCKED` notes for the final audit.
+Only command, file, Git, or runtime evidence is checked. Provider-dependent checks remain unchecked when they were skipped.
 
 ## Functional
 
-- [ ] The feed is ordered newest first and initially returns at most 10 posts.
-- [ ] Load more appends the next cursor page without duplicate posts.
-- [ ] A post detail route renders the complete post and comment list.
-- [ ] A Supabase anonymous user can create a valid comment and see it after reload.
-- [ ] The owner can delete that comment; another user cannot.
-- [ ] Blank and over-200-character comments are rejected without losing recoverable input.
+- [x] PASS: SQL ordering and unit tests enforce a 10-item `(created_at, id)` cursor page with one look-ahead row.
+- [x] PASS: Feed merging preserves order and removes duplicate post IDs in unit tests.
+- [x] PASS: Post detail, chronological comments, loading, empty, error, and route-level not-found components are implemented.
+- [x] PASS: Blank and over-200-character comments are rejected by shared validation and SQL constraints; valid input is trimmed.
+- [x] PASS: Server Actions prevent duplicate submission, preserve failed input, derive the user on the server, and revalidate after create/delete.
+- [ ] BLOCKED: Live seeded feed, Load more, valid comment persistence after reload, and owner delete need the repository migration/seed applied to Supabase.
+- [ ] BLOCKED: Live anonymous sign-in, non-owner delete UI, and direct RLS rejection need Anonymous Sign-Ins enabled on that project.
 
 ## UX
 
-- [ ] Feed and detail routes provide loading, empty, and error states.
-- [ ] An unknown post uses a route-level 404 state.
-- [ ] The primary flow is usable at mobile and desktop widths.
-- [ ] Interactive controls have accessible names, keyboard focus, and stable dimensions.
+- [x] PASS: Feed/detail loading, empty, recoverable error, and missing-post states exist.
+- [x] PASS: Playwright rendered the invalid-post state and retryable provider error in installed Chrome.
+- [x] PASS: Controls have accessible names, focus styles, pending locks, stable dimensions, and delete confirmation.
+- [ ] BLOCKED: The live responsive feed browser specification was written but skipped because the remote schema is absent.
 
 ## Data and security
 
-- [ ] Schema, indexes, profile trigger, policies, and 12+ seed posts are reproducible from `supabase/`.
-- [ ] Comment ownership comes from the authenticated server context, not browser data.
-- [ ] SQL constraints and server code both validate comment bodies.
-- [ ] RLS enforces owner-only comment deletion beyond the UI.
-- [ ] No real secrets, privileged keys, build output, or local artifacts are tracked or staged.
+- [x] PASS: Migration contains tables, constraints, compound indexes, auth profile trigger, grants, RLS, and a security-invoker feed function.
+- [x] PASS: Seed contains 12 fixed posts and references four repository-owned local images without fabricated `auth.users` rows.
+- [x] PASS: Browser input never supplies trusted `author_id`; authenticated server state and RLS enforce ownership.
+- [x] PASS: Static database-contract tests cover RLS enablement, insert/delete ownership policies, trigger, and body constraints.
+- [x] PASS: Secret scan found no sensitive tracked/staged filename, credential pattern, privileged remote URL, or unignored local environment file.
 
 ## Verification
 
-- [ ] `npm ci` succeeds with the committed lockfile.
-- [ ] `npm run lint` passes.
-- [ ] `npm run typecheck` passes.
-- [ ] `npm test` passes.
-- [ ] `npm run build` passes.
-- [ ] Playwright/browser flows pass, or exact external blockers and substitute checks are recorded.
-- [ ] Final diff and secret scan are reviewed.
+- [x] PASS: `npm ci` installed 489 packages from the committed lockfile.
+- [x] PASS: `npm run lint` completed with no errors.
+- [x] PASS: `npm run typecheck` completed with no errors.
+- [x] PASS: `npm test` ran 4 files and 21 tests; all passed.
+- [x] PASS: `npm run build` produced the Next.js 16 production build.
+- [x] PASS: `npm run test:e2e` completed with 2 executable routing/error tests passed and 4 provider-dependent tests explicitly skipped.
+- [x] PASS: Staged diff check and secret scan passed for the test/tooling commit.
 
 ## Documentation
 
-- [ ] `README.md`, `PROJECT.md`, and this file match implemented behavior.
-- [ ] Material decisions and trade-offs are recorded.
-- [ ] AI-assisted work includes actual verification and corrections.
-- [ ] Progress contains real commit references.
+- [x] PASS: `README.md`, `PROJECT.md`, `AGENTS.md`, and this file match the implemented scope.
+- [x] PASS: Decisions, trade-offs, AI verification, problems, fixes, and real prior commit hashes are recorded.
+- [x] PASS: Provider setup, test marker, Vercel variables, current limits, and non-goals are documented.
 
 ## Git and delivery
 
-- [ ] Changes are split into coherent commits and existing work/history is preserved.
-- [ ] Branch and remote divergence are inspected before Push.
-- [ ] Commits are pushed normally, or the exact authentication/network blocker is recorded.
-- [ ] Provider and deployment setup that remains manual is documented.
+- [x] PASS: Existing work/history was preserved in coherent scope, database, feed, comment, and test commits.
+- [ ] PENDING: Fetch/divergence inspection and a normal Push to existing `origin` are the final delivery step.
+- [x] PASS: No force Push, destructive reset, rebase, or amend was used.

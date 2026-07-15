@@ -29,7 +29,7 @@
 - 검토한 선택지: 가짜 로컬 사용자, 이메일 로그인 강제, Supabase 익명 로그인.
 - 최종 결정: 세션이 없으면 Proxy에서 익명 로그인을 시도하고, 쓰기 Server Action에서도 세션을 다시 확인한다. 신규 `auth.users` 행의 프로필은 데이터베이스 트리거가 생성한다.
 - 선택한 이유: 별도 로그인 흐름 없이 실제 `auth.uid()`와 RLS로 댓글 소유권을 검증할 수 있다.
-- 단점 또는 대가: Supabase Dashboard에서 Anonymous Sign-Ins를 수동으로 활성화해야 하며 익명 사용자 정리 정책은 MVP 밖이다.
+- 단점 또는 대가: Supabase Dashboard에서 Anonymous Sign-Ins를 수동으로 활성화해야 한다. 첫 제품 접근에서 인증을 시도하므로 봇도 익명 사용자를 만들 수 있고, 익명 사용자 정리와 rate limit 정책은 MVP 밖이다.
 - 향후 변경 조건: 계정 복구, 여러 기기 동기화, 영구 닉네임이 필요해지면 정식 계정 연결을 도입한다.
 - 영향 파일: `lib/supabase/proxy.ts`, `app/actions/comments.ts`, `supabase/migrations/`
 
@@ -76,3 +76,14 @@
 - 단점 또는 대가: 게시물 작성자의 이름이 바뀌어도 과거 게시물 스냅샷은 자동 갱신되지 않고, 게시물/댓글 작성자 표현의 쿼리 형태가 다르다.
 - 향후 변경 조건: 실제 사용자의 게시물 작성이 도입되면 `posts.author_id`와 표시 스냅샷을 함께 두거나 별도 콘텐츠 작성자 모델을 설계한다.
 - 영향 파일: `supabase/migrations/`, `supabase/seed.sql`, `lib/minifeed/types.ts`
+
+## D-008: 인증 provider 실패가 공개 읽기와 404를 막지 않게 한다
+
+- 날짜: 2026-07-15
+- 상황: Playwright에서 Anonymous Sign-Ins가 비활성화되거나 원격 연결이 불안정할 때 표시용 claims 조회와 익명 로그인 시도가 공개 피드 및 잘못된 게시물 응답을 오래 지연시키는 문제가 드러났다.
+- 검토한 선택지: 모든 페이지가 인증을 끝까지 기다리기, 인증을 제거하고 가짜 로컬 ID 사용하기, 제품 경로에서만 제한 시간 안에 인증을 시도하고 쓰기 시점에 다시 확인하기.
+- 최종 결정: 유효한 제품 경로에서만 Proxy가 익명 인증을 시도하고 짧은 요청 제한 시간을 둔다. 헤더의 표시용 원격 claims 조회는 제거하며, 댓글 Server Action은 실제 세션을 다시 확인한다.
+- 선택한 이유: 공개 읽기와 404는 provider 장애와 독립적으로 응답하면서도 댓글 소유권은 실제 Supabase 사용자와 RLS로 유지된다.
+- 단점 또는 대가: 느린 네트워크에서는 첫 Proxy 인증이 중단된 뒤 댓글 제출 시 다시 인증을 시도할 수 있으며 헤더에는 구체적인 guest suffix가 표시되지 않는다.
+- 향후 변경 조건: provider 가용성 지표와 로그인 실패율이 수집되면 제한 시간을 조정하거나 읽기 이후 비동기 세션 준비 방식을 검토한다.
+- 영향 파일: `lib/supabase/fetch.ts`, `lib/supabase/proxy.ts`, `components/minifeed/app-header.tsx`, `app/actions/comments.ts`
