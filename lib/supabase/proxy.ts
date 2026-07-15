@@ -1,6 +1,10 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { hasEnvVars } from "../utils";
+import { createTimedFetch } from "@/lib/supabase/fetch";
+import { isUuid } from "@/lib/minifeed/validation";
+
+const proxyFetch = createTimedFetch(2_500);
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -13,12 +17,22 @@ export async function updateSession(request: NextRequest) {
     return supabaseResponse;
   }
 
+  const pathname = request.nextUrl.pathname;
+  const postMatch = pathname.match(/^\/posts\/([^/]+)\/?$/);
+  const isProductRoute = pathname === "/" || isUuid(postMatch?.[1]);
+  const isStarterAuthRoute = /^\/(auth|protected)(\/|$)/.test(pathname);
+
+  if (!isProductRoute && !isStarterAuthRoute) {
+    return supabaseResponse;
+  }
+
   // With Fluid compute, don't put this client in a global environment
   // variable. Always create a new one on each request.
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
+      global: { fetch: proxyFetch },
       cookies: {
         getAll() {
           return request.cookies.getAll();
@@ -44,19 +58,32 @@ export async function updateSession(request: NextRequest) {
 
   // IMPORTANT: If you remove getClaims() and you use server-side rendering
   // with the Supabase client, your users may be randomly logged out.
-  const { data } = await supabase.auth.getClaims();
-  const user = data?.claims;
+  let claimsResult: Awaited<ReturnType<typeof supabase.auth.getClaims>>;
 
-  if (
-    request.nextUrl.pathname !== "/" &&
-    !user &&
-    !request.nextUrl.pathname.startsWith("/login") &&
-    !request.nextUrl.pathname.startsWith("/auth")
-  ) {
-    // no user, potentially respond by redirecting the user to the login page
-    const url = request.nextUrl.clone();
-    url.pathname = "/auth/login";
-    return NextResponse.redirect(url);
+  try {
+    claimsResult = await supabase.auth.getClaims();
+  } catch {
+    console.warn("MiniFeed session verification could not be completed");
+    return supabaseResponse;
+  }
+
+  if (claimsResult.error) {
+    console.warn("MiniFeed session verification failed", {
+      code: claimsResult.error.code,
+    });
+    return supabaseResponse;
+  }
+
+  const user = claimsResult.data?.claims;
+
+  if (!user && isProductRoute) {
+    const { error } = await supabase.auth.signInAnonymously();
+
+    if (error) {
+      console.warn("MiniFeed anonymous session could not be created", {
+        code: error.code,
+      });
+    }
   }
 
   // IMPORTANT: You *must* return the supabaseResponse object as it is.
