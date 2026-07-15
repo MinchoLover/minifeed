@@ -1,5 +1,5 @@
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+import { isUuid } from "@/lib/minifeed/validation";
+
 const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/;
 const MAX_CURSOR_LENGTH = 512;
 
@@ -31,7 +31,7 @@ function assertCursor(value: unknown): asserts value is FeedCursor {
     typeof value.createdAt !== "string" ||
     typeof value.id !== "string" ||
     !isValidTimestamp(value.createdAt) ||
-    !UUID_PATTERN.test(value.id)
+    !isUuid(value.id)
   ) {
     throw new InvalidFeedCursorError();
   }

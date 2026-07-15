@@ -6,10 +6,10 @@ Complete only `PROJECT.md` P0 and Acceptance checks, commit by slice, and normal
 
 ## Current slice
 
-- Feed slice is staged across 26 paths: typed Supabase clients, safe anonymous session bootstrap, 10+1 compound cursor reads, deduplicated Load more, responsive feed, local images, and loading/empty/error/setup states.
-- Security repair: claims verification failure returns without creating or replacing an identity.
-- Accessibility repair: Load more transport failure retains the feed and uses a dedicated live announcement.
-- Next operation: stage this handoff, inspect cached diff and secrets, commit feed, then implement post detail/comments.
+- Post detail/comment slice is unstaged: full chronological comments, route loading/error/empty/404, shared client/server body validation, authenticated create, owner-filtered delete, RLS final enforcement, pending lock, recovery, and confirmation UI.
+- Security behavior: create provisions an anonymous user only for a confirmed missing session; delete never provisions a new identity and filters by the verified user ID.
+- Read resilience: identity lookup failure hides owner controls but does not block public post/comment reads.
+- Next operation: inspect and commit this slice, then configure unit/Playwright tests and package scripts.
 
 ## Verified
 
@@ -21,15 +21,17 @@ Complete only `PROJECT.md` P0 and Acceptance checks, commit by slice, and normal
 - `npm run build` outside the port-restricted sandbox: PASS.
 - Secret check: PASS before final feed staging.
 - Updated skill quick-gate wrapper: FAIL only because sandbox denied writing its captured log under `.git`; the underlying direct checks above passed.
+- Post/comment `npm run lint`: PASS.
+- Post/comment `npx tsc --noEmit --incremental false`: PASS.
+- Comment trim, blank, 200-character, and 201-character direct cases: 4 PASS.
 
 ## Next actions
 
-1. Commit the staged feed slice.
-2. Implement `/posts/[postId]`, full chronological comments, loading/error/empty/404.
-3. Implement server-validated create and authenticated/RLS-protected delete with client pending/error/confirmation states.
-4. Add Vitest unit tests and Playwright live specifications; mark provider-dependent skips honestly.
-5. Pin compatible packages, add scripts/config/example env, replace README, and reconcile project records.
-6. Run full captured gate with required permission, secret scan, mobile/desktop browser checks, fetch/divergence check, commits, and direct normal Push.
+1. Commit the post detail/comment slice.
+2. Add Vitest unit tests and Playwright live specifications; mark provider-dependent skips honestly.
+3. Pin compatible packages and add scripts/config/example env.
+4. Run browser checks, replace README, and reconcile project records.
+5. Run full captured gate with required permission, secret scan, fetch/divergence check, commits, and direct normal Push.
 
 ## Key contracts
 
@@ -56,8 +58,8 @@ Complete only `PROJECT.md` P0 and Acceptance checks, commit by slice, and normal
 ## Git state
 
 - Branch: `codex/minifeed-mvp`
-- Commits: `677886e` scope/docs; `9e7eacb` schema/seed/RLS.
-- Current feed slice is staged; `HANDOFF.md` is the only unstaged path.
+- Commits: `677886e` scope/docs; `9e7eacb` schema/seed/RLS; `0bc16a6` feed.
+- Current post detail/comment slice and this handoff update are unstaged.
 - Remote: `https://github.com/MinchoLover/minifeed.git`; no branch upstream yet.
 
 ## External blockers
