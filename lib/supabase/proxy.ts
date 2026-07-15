@@ -44,19 +44,36 @@ export async function updateSession(request: NextRequest) {
 
   // IMPORTANT: If you remove getClaims() and you use server-side rendering
   // with the Supabase client, your users may be randomly logged out.
-  const { data } = await supabase.auth.getClaims();
-  const user = data?.claims;
+  let claimsResult: Awaited<ReturnType<typeof supabase.auth.getClaims>>;
 
-  if (
-    request.nextUrl.pathname !== "/" &&
-    !user &&
-    !request.nextUrl.pathname.startsWith("/login") &&
-    !request.nextUrl.pathname.startsWith("/auth")
-  ) {
-    // no user, potentially respond by redirecting the user to the login page
-    const url = request.nextUrl.clone();
-    url.pathname = "/auth/login";
-    return NextResponse.redirect(url);
+  try {
+    claimsResult = await supabase.auth.getClaims();
+  } catch {
+    console.warn("MiniFeed session verification could not be completed");
+    return supabaseResponse;
+  }
+
+  if (claimsResult.error) {
+    console.warn("MiniFeed session verification failed", {
+      code: claimsResult.error.code,
+    });
+    return supabaseResponse;
+  }
+
+  const user = claimsResult.data?.claims;
+
+  const isProductRoute =
+    request.nextUrl.pathname === "/" ||
+    request.nextUrl.pathname.startsWith("/posts/");
+
+  if (!user && isProductRoute) {
+    const { error } = await supabase.auth.signInAnonymously();
+
+    if (error) {
+      console.warn("MiniFeed anonymous session could not be created", {
+        code: error.code,
+      });
+    }
   }
 
   // IMPORTANT: You *must* return the supabaseResponse object as it is.
