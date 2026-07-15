@@ -33,8 +33,14 @@
 - 검증: `npm ci` PASS; lint PASS; typecheck PASS; unit 21 PASS; build PASS; Playwright 2 PASS, provider-dependent 4 SKIPPED; secret scan PASS.
 - 관련 커밋: `7e67978 test: cover feed and comment flows`
 
-## 남은 작업
+## 2026-07-15 - GitHub 전달
+
+- 진행 단계: 원격 이력 보호와 normal Push를 완료했다.
+- 완료한 작업: `git fetch --prune origin` 후 `origin/main...HEAD`가 0 behind/6 ahead임을 확인하고 `git push -u origin codex/minifeed-mvp`를 실행했다.
+- Push 결과: 기존 `origin`에 새 브랜치가 생성되고 upstream tracking이 설정됐다.
+- 관련 커밋: `96042e3 docs: complete setup and development records`
+
+## 남은 provider 작업
 
 - Supabase에서 migration/seed 적용과 Anonymous Sign-Ins 활성화
 - `E2E_SUPABASE_READY=1`로 네 개 live Playwright 명세 실행
-- 최종 문서 커밋, origin divergence 확인, normal Push

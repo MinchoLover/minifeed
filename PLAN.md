@@ -17,7 +17,7 @@
 4. **Complete - detail and comment path:** full comments, loading/empty/error/not-found, shared validation, authenticated create, owner delete, and revalidation added.
 5. **Complete - test and resilience:** Vitest and Playwright specifications added; provider failure timeout and nonblocking public header repaired.
 6. **Complete - local quality:** lockfile install, lint, typecheck, 21 unit tests, production build, 2 executable Playwright tests, and secret scan passed.
-7. **In progress - delivery:** documentation is reconciled; final remote divergence inspection, documentation commit, and normal Push remain.
+7. **Complete - delivery:** documentation was reconciled, remote divergence was inspected, and the branch was pushed normally to existing `origin`.
 
 ## Provider boundary
 

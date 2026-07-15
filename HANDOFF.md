@@ -6,8 +6,8 @@ Complete only `PROJECT.md` P0, preserve history, and normal Push `codex/minifeed
 
 ## Current slice
 
-- Implementation, provider-independent verification, and final documentation are complete.
-- The next operation is final doc diff/secret review, documentation commit, remote divergence inspection, and normal Push.
+- Implementation, provider-independent verification, documentation, and GitHub Push are complete.
+- Only provider-side Supabase setup and the resulting live checks remain.
 
 ## Verified
 
@@ -22,10 +22,10 @@ Complete only `PROJECT.md` P0, preserve history, and normal Push `codex/minifeed
 
 ## Next actions
 
-1. Review and commit final documentation.
-2. Fetch `origin` and inspect divergence without rebase or reset.
-3. Push `codex/minifeed-mvp` normally and record the result.
-4. Leave live Supabase/Vercel actions as exact provider blockers.
+1. Apply the migration and seed in Supabase.
+2. Enable Anonymous Sign-Ins.
+3. Run the four live specifications with `E2E_SUPABASE_READY=1`.
+4. Configure the same public variables in Vercel when deployment is authorized.
 
 ## Key contracts
 
@@ -38,12 +38,12 @@ Complete only `PROJECT.md` P0, preserve history, and normal Push `codex/minifeed
 ## Git state
 
 - Branch: `codex/minifeed-mvp`
-- Commits: `677886e` scope; `9e7eacb` database; `0bc16a6` feed; `08d404b` comments; `7e67978` tests.
-- Remote: `https://github.com/MinchoLover/minifeed.git`; upstream not set before final Push.
+- Commits: `677886e` scope; `9e7eacb` database; `0bc16a6` feed; `08d404b` comments; `7e67978` tests; `96042e3` docs.
+- Remote: `https://github.com/MinchoLover/minifeed.git`; `origin/codex/minifeed-mvp` is the upstream.
 
 ## External blockers
 
 - Remote Supabase application schema/feed RPC are absent.
 - Anonymous Sign-Ins are disabled.
 - Four live Playwright scenarios and Vercel deployment need provider configuration/authority.
-- `gh` is unauthenticated, but direct Git remote authentication still must be tested.
+- `gh` is unauthenticated; direct Git remote authentication and Push succeeded independently.
