@@ -2,29 +2,10 @@ import Link from "next/link";
 import { UserRound } from "lucide-react";
 
 import { ThemeSwitcher } from "@/components/theme-switcher";
-import { createClient } from "@/lib/supabase/server";
 import { hasEnvVars } from "@/lib/utils";
 
-async function getViewerLabel() {
-  if (!hasEnvVars) {
-    return "설정 필요";
-  }
-
-  try {
-    const supabase = await createClient();
-    const { data } = await supabase.auth.getClaims();
-    const subject = data?.claims?.sub;
-
-    return typeof subject === "string"
-      ? `guest-${subject.replaceAll("-", "").slice(0, 6)}`
-      : "게스트 연결 중";
-  } catch {
-    return "연결 확인 중";
-  }
-}
-
-export async function AppHeader() {
-  const viewerLabel = await getViewerLabel();
+export function AppHeader() {
+  const viewerLabel = hasEnvVars ? "익명 게스트" : "설정 필요";
 
   return (
     <header className="sticky top-0 z-40 h-14 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85">

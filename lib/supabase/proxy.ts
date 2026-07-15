@@ -1,6 +1,10 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { hasEnvVars } from "../utils";
+import { createTimedFetch } from "@/lib/supabase/fetch";
+import { isUuid } from "@/lib/minifeed/validation";
+
+const proxyFetch = createTimedFetch(2_500);
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -13,12 +17,22 @@ export async function updateSession(request: NextRequest) {
     return supabaseResponse;
   }
 
+  const pathname = request.nextUrl.pathname;
+  const postMatch = pathname.match(/^\/posts\/([^/]+)\/?$/);
+  const isProductRoute = pathname === "/" || isUuid(postMatch?.[1]);
+  const isStarterAuthRoute = /^\/(auth|protected)(\/|$)/.test(pathname);
+
+  if (!isProductRoute && !isStarterAuthRoute) {
+    return supabaseResponse;
+  }
+
   // With Fluid compute, don't put this client in a global environment
   // variable. Always create a new one on each request.
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
+      global: { fetch: proxyFetch },
       cookies: {
         getAll() {
           return request.cookies.getAll();
@@ -61,10 +75,6 @@ export async function updateSession(request: NextRequest) {
   }
 
   const user = claimsResult.data?.claims;
-
-  const isProductRoute =
-    request.nextUrl.pathname === "/" ||
-    request.nextUrl.pathname.startsWith("/posts/");
 
   if (!user && isProductRoute) {
     const { error } = await supabase.auth.signInAnonymously();

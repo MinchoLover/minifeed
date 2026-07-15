@@ -1,11 +1,7 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
 import { ThemeProvider } from "next-themes";
 
-import {
-  AppHeader,
-  AppHeaderFallback,
-} from "@/components/minifeed/app-header";
+import { AppHeader } from "@/components/minifeed/app-header";
 import "./globals.css";
 
 const defaultUrl = process.env.VERCEL_URL
@@ -34,9 +30,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           >
             본문으로 건너뛰기
           </a>
-          <Suspense fallback={<AppHeaderFallback />}>
-            <AppHeader />
-          </Suspense>
+          <AppHeader />
           {children}
         </ThemeProvider>
       </body>

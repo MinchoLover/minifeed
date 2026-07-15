@@ -2,6 +2,9 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
 import type { Database } from "@/lib/supabase/database.types";
+import { createTimedFetch } from "@/lib/supabase/fetch";
+
+const serverFetch = createTimedFetch(8_000);
 
 /**
  * Especially important if using Fluid compute: Don't put this client in a
@@ -15,6 +18,7 @@ export async function createClient() {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
+      global: { fetch: serverFetch },
       cookies: {
         getAll() {
           return cookieStore.getAll();
