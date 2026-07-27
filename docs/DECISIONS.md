@@ -87,3 +87,39 @@
 - 단점 또는 대가: 느린 네트워크에서는 첫 Proxy 인증이 중단된 뒤 댓글 제출 시 다시 인증을 시도할 수 있으며 헤더에는 구체적인 guest suffix가 표시되지 않는다.
 - 향후 변경 조건: provider 가용성 지표와 로그인 실패율이 수집되면 제한 시간을 조정하거나 읽기 이후 비동기 세션 준비 방식을 검토한다.
 - 영향 파일: `lib/supabase/fetch.ts`, `lib/supabase/proxy.ts`, `components/minifeed/app-header.tsx`, `app/actions/comments.ts`
+
+## D-009: 현재 읽기 경로를 별도 Spring API로 전환한다
+
+- 날짜: 2026-07-27
+- 상황: 게시물 읽기의 소유권이 별도 `minifeedBE` Spring Boot 저장소로
+  이동했으며 Spring에는 CORS 설정과 인증·댓글 쓰기 API가 아직 없다. D-002,
+  D-003, D-004, D-006, D-008의 Supabase 제품 경로 결정은 역사적 구현 기록으로
+  보존하되 현재 읽기 경로에는 적용하지 않아야 한다.
+- 검토한 선택지: 두 저장소 합치기, 브라우저가 Spring을 직접 호출하도록 CORS
+  추가, Next.js Route Handler 프록시 추가, 기존 Server Component/Server
+  Action 경계에서 HTTP API 호출.
+- 최종 결정: 프런트와 백엔드를 별도 저장소로 유지하고 HTTP API로만 연결한다.
+  첫 피드와 상세는 Server Component가 읽고, 더 보기는 기존 `loadMoreFeed`
+  Server Action을 유지한다. 브라우저는 Spring을 직접 호출하지 않으며 새 Route
+  Handler를 만들지 않는다.
+- 환경과 데이터 결정: `MINIFEED_API_URL`은 `NEXT_PUBLIC_`이 없는 서버 전용
+  변수다. API의 `items`를 UI `posts`로 경계에서 변환하고, cursor는 백엔드
+  소유 opaque token으로 취급해 해석·생성·수정 없이 `URLSearchParams`에 넣는다.
+  `/`는 동적 렌더링해 production build가 실행 중인 Spring API에 의존하지
+  않게 한다.
+- 기능 경계: 인증과 댓글 쓰기 API가 없으므로 댓글은 읽기 전용이다.
+  `isOwner=true`여도 삭제 버튼을 표시하지 않고 작성·삭제 Server Action을 현재
+  화면에서 import하지 않는다.
+- 보존 결정: `lib/supabase/`, `supabase/`, migration/seed, dependencies, 기존
+  댓글 Server Action은 참고용으로 삭제하지 않는다. Supabase Proxy는 starter
+  `/auth`와 `/protected` 경로에만 적용해 MiniFeed 제품 읽기에서 Supabase
+  네트워크 요청이 발생하지 않게 한다.
+- 선택한 이유: 현재 CORS와 백엔드 지원 범위를 지키면서 서버 전용 내부 주소,
+  기존 UI와 페이지 상태, 검증된 더 보기 상호작용을 가장 작은 변경으로
+  유지한다.
+- 단점 또는 대가: 댓글 쓰기와 인증을 제공할 수 없고, 배포 시 Next.js 서버가
+  Spring API에 접근할 수 있는 별도 네트워크 구성이 필요하다.
+- 향후 변경 조건: 백엔드에 인증·세션과 명시적인 댓글 mutation 계약이 생기면
+  Server Action 경계에서 권한 모델과 쓰기 UI를 다시 설계한다.
+- 영향 파일: `lib/minifeed/data.ts`, `lib/minifeed/env.ts`, `app/`,
+  `components/minifeed/`, `lib/supabase/proxy.ts`, `.env.example`

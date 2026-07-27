@@ -3,14 +3,21 @@ import { notFound } from "next/navigation";
 import { PostDetail } from "@/components/minifeed/post-detail";
 import { SetupState } from "@/components/minifeed/setup-state";
 import { getPostDetail } from "@/lib/minifeed/data";
-import { hasEnvVars } from "@/lib/utils";
+import { hasMiniFeedApiUrl } from "@/lib/minifeed/env";
+import { isUuid } from "@/lib/minifeed/validation";
 
 export default async function PostPage({
   params,
 }: {
   params: Promise<{ postId: string }>;
 }) {
-  if (!hasEnvVars) {
+  const { postId } = await params;
+
+  if (!isUuid(postId)) {
+    notFound();
+  }
+
+  if (!hasMiniFeedApiUrl()) {
     return (
       <main id="main-content" className="mx-auto w-full max-w-2xl px-4 sm:px-6">
         <SetupState />
@@ -18,7 +25,6 @@ export default async function PostPage({
     );
   }
 
-  const { postId } = await params;
   const post = await getPostDetail(postId);
 
   if (!post) {

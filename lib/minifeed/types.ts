@@ -18,6 +18,12 @@ export type FeedPost = {
   recentComments: RecentComment[];
 };
 
+export type FeedApiPage = {
+  items: FeedPost[];
+  hasNext: boolean;
+  nextCursor: string | null;
+};
+
 export type FeedPage = {
   posts: FeedPost[];
   nextCursor: string | null;

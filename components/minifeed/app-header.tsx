@@ -2,10 +2,12 @@ import Link from "next/link";
 import { UserRound } from "lucide-react";
 
 import { ThemeSwitcher } from "@/components/theme-switcher";
-import { hasEnvVars } from "@/lib/utils";
+import { hasMiniFeedApiUrl } from "@/lib/minifeed/env";
 
 export function AppHeader() {
-  const viewerLabel = hasEnvVars ? "익명 게스트" : "설정 필요";
+  const viewerLabel = hasMiniFeedApiUrl()
+    ? "게스트 · 읽기 전용"
+    : "설정 필요";
 
   return (
     <header className="sticky top-0 z-40 h-14 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/85">

@@ -1,8 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { hasEnvVars } from "../utils";
+import { hasSupabaseEnvVars } from "../utils";
 import { createTimedFetch } from "@/lib/supabase/fetch";
-import { isUuid } from "@/lib/minifeed/validation";
 
 const proxyFetch = createTimedFetch(2_500);
 
@@ -13,16 +12,14 @@ export async function updateSession(request: NextRequest) {
 
   // If the env vars are not set, skip proxy check. You can remove this
   // once you setup the project.
-  if (!hasEnvVars) {
+  if (!hasSupabaseEnvVars) {
     return supabaseResponse;
   }
 
   const pathname = request.nextUrl.pathname;
-  const postMatch = pathname.match(/^\/posts\/([^/]+)\/?$/);
-  const isProductRoute = pathname === "/" || isUuid(postMatch?.[1]);
   const isStarterAuthRoute = /^\/(auth|protected)(\/|$)/.test(pathname);
 
-  if (!isProductRoute && !isStarterAuthRoute) {
+  if (!isStarterAuthRoute) {
     return supabaseResponse;
   }
 
@@ -72,18 +69,6 @@ export async function updateSession(request: NextRequest) {
       code: claimsResult.error.code,
     });
     return supabaseResponse;
-  }
-
-  const user = claimsResult.data?.claims;
-
-  if (!user && isProductRoute) {
-    const { error } = await supabase.auth.signInAnonymously();
-
-    if (error) {
-      console.warn("MiniFeed anonymous session could not be created", {
-        code: error.code,
-      });
-    }
   }
 
   // IMPORTANT: You *must* return the supabaseResponse object as it is.

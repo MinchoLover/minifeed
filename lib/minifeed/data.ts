@@ -1,16 +1,24 @@
 import "server-only";
 
-import { createClient } from "@/lib/supabase/server";
-import type { Json } from "@/lib/supabase/database.types";
-import {
-  decodeFeedCursor,
-  encodeFeedCursor,
-  FEED_FETCH_SIZE,
-  FEED_PAGE_SIZE,
-} from "@/lib/minifeed/pagination";
-import type { FeedPage, FeedPost, RecentComment } from "@/lib/minifeed/types";
-import type { PostDetail, PostComment } from "@/lib/minifeed/types";
+import type {
+  FeedApiPage,
+  FeedPage,
+  FeedPost,
+  PostComment,
+  PostDetail,
+  RecentComment,
+} from "@/lib/minifeed/types";
 import { isUuid } from "@/lib/minifeed/validation";
+
+const API_REQUEST_TIMEOUT_MS = 5_000;
+const FEED_API_MAX_ITEMS = 10;
+
+export class MiniFeedConfigurationError extends Error {
+  constructor(public readonly code: "missing-api-url" | "invalid-api-url") {
+    super(code);
+    this.name = "MiniFeedConfigurationError";
+  }
+}
 
 export class MiniFeedReadError extends Error {
   constructor(public readonly code: "invalid-cursor" | "query-failed") {
@@ -19,93 +27,255 @@ export class MiniFeedReadError extends Error {
   }
 }
 
-function isRecord(value: Json): value is { [key: string]: Json | undefined } {
+class MiniFeedApiError extends Error {
+  constructor(public readonly status: number | null) {
+    super("MiniFeed API request failed");
+    this.name = "MiniFeedApiError";
+  }
+}
+
+class InvalidApiPayloadError extends Error {
+  constructor() {
+    super("Invalid MiniFeed API payload");
+    this.name = "InvalidApiPayloadError";
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function parseRecentComments(value: Json): RecentComment[] {
-  if (!Array.isArray(value)) {
-    return [];
+function isNullableString(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}
+
+function isIsoDateString(value: unknown): value is string {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
+function isLocalPostImageUrl(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^\/posts\/[^/?#]+\.(?:jpe?g|png|webp)$/i.test(value)
+  );
+}
+
+function isRecentComment(value: unknown): value is RecentComment {
+  return (
+    isRecord(value) &&
+    isUuid(value.id) &&
+    typeof value.body === "string" &&
+    isIsoDateString(value.createdAt) &&
+    typeof value.authorUsername === "string"
+  );
+}
+
+function isFeedPost(value: unknown): value is FeedPost {
+  return (
+    isRecord(value) &&
+    isUuid(value.id) &&
+    typeof value.authorName === "string" &&
+    typeof value.authorHandle === "string" &&
+    isNullableString(value.authorAvatarUrl) &&
+    isLocalPostImageUrl(value.imageUrl) &&
+    typeof value.imageAlt === "string" &&
+    typeof value.caption === "string" &&
+    isIsoDateString(value.createdAt) &&
+    typeof value.commentCount === "number" &&
+    Number.isInteger(value.commentCount) &&
+    value.commentCount >= 0 &&
+    Array.isArray(value.recentComments) &&
+    value.recentComments.every(isRecentComment)
+  );
+}
+
+function isPostComment(value: unknown): value is PostComment {
+  return (
+    isRecord(value) &&
+    isUuid(value.id) &&
+    isUuid(value.postId) &&
+    isUuid(value.authorId) &&
+    typeof value.authorUsername === "string" &&
+    isNullableString(value.authorAvatarUrl) &&
+    typeof value.body === "string" &&
+    isIsoDateString(value.createdAt) &&
+    typeof value.isOwner === "boolean"
+  );
+}
+
+function isPostDetail(value: unknown): value is PostDetail {
+  return (
+    isRecord(value) &&
+    isUuid(value.id) &&
+    typeof value.authorName === "string" &&
+    typeof value.authorHandle === "string" &&
+    isNullableString(value.authorAvatarUrl) &&
+    isLocalPostImageUrl(value.imageUrl) &&
+    typeof value.imageAlt === "string" &&
+    typeof value.caption === "string" &&
+    isIsoDateString(value.createdAt) &&
+    Array.isArray(value.comments) &&
+    value.comments.every(isPostComment)
+  );
+}
+
+function parseFeedApiPage(value: unknown): FeedApiPage {
+  if (
+    !isRecord(value) ||
+    !Array.isArray(value.items) ||
+    value.items.length > FEED_API_MAX_ITEMS ||
+    !value.items.every(isFeedPost) ||
+    typeof value.hasNext !== "boolean" ||
+    !isNullableString(value.nextCursor)
+  ) {
+    throw new InvalidApiPayloadError();
   }
 
-  return value.flatMap((comment) => {
-    if (
-      !isRecord(comment) ||
-      typeof comment.id !== "string" ||
-      typeof comment.body !== "string" ||
-      typeof comment.created_at !== "string" ||
-      typeof comment.author_username !== "string"
-    ) {
-      return [];
-    }
+  if (
+    value.hasNext &&
+    (value.nextCursor === null || value.nextCursor.length === 0)
+  ) {
+    throw new InvalidApiPayloadError();
+  }
 
-    return [
-      {
-        id: comment.id,
-        body: comment.body,
-        createdAt: comment.created_at,
-        authorUsername: comment.author_username,
-      },
-    ];
+  return {
+    items: value.items,
+    hasNext: value.hasNext,
+    nextCursor: value.nextCursor,
+  };
+}
+
+function safeProblemTitle(value: unknown) {
+  if (!isRecord(value) || typeof value.title !== "string") {
+    return undefined;
+  }
+
+  const title = value.title.trim();
+
+  if (
+    title.length === 0 ||
+    title.length > 120 ||
+    /[\r\n]/.test(title) ||
+    /(?:https?:\/\/|jdbc:|[a-z_$][\w$]*\.(?:java|kt):\d+|(?:org|com)\.)/i.test(
+      title,
+    ) ||
+    /\b(?:authorization|cookie|password|passwd|secret|stack\s*trace|token)\b/i.test(
+      title,
+    )
+  ) {
+    return undefined;
+  }
+
+  return title;
+}
+
+function logInvalidPayload(url: URL) {
+  console.error("MiniFeed API response validation failed", {
+    status: 200,
+    endpoint: url.pathname,
   });
 }
 
-export async function getFeedPage(cursorValue?: string): Promise<FeedPage> {
-  let cursor: ReturnType<typeof decodeFeedCursor> | null = null;
+export function getMiniFeedApiUrl() {
+  const value = process.env.MINIFEED_API_URL?.trim();
 
-  if (cursorValue) {
+  if (!value) {
+    throw new MiniFeedConfigurationError("missing-api-url");
+  }
+
+  try {
+    const url = new URL(value);
+
+    if (
+      (url.protocol !== "http:" && url.protocol !== "https:") ||
+      url.username ||
+      url.password
+    ) {
+      throw new Error("Unsupported MiniFeed API URL");
+    }
+
+    url.hash = "";
+    url.search = "";
+    return url;
+  } catch {
+    throw new MiniFeedConfigurationError("invalid-api-url");
+  }
+}
+
+export async function apiFetch(url: URL): Promise<unknown> {
+  let response: Response;
+
+  try {
+    response = await fetch(url, {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(API_REQUEST_TIMEOUT_MS),
+    });
+  } catch {
+    console.error("MiniFeed API request failed", {
+      endpoint: url.pathname,
+      failure: "network",
+    });
+    throw new MiniFeedApiError(null);
+  }
+
+  if (!response.ok) {
+    let title: string | undefined;
+
     try {
-      cursor = decodeFeedCursor(cursorValue);
+      title = safeProblemTitle(await response.json());
     } catch {
+      // The response body is intentionally not logged.
+    }
+
+    console.error("MiniFeed API request failed", {
+      status: response.status,
+      endpoint: url.pathname,
+      ...(title ? { title } : {}),
+    });
+    throw new MiniFeedApiError(response.status);
+  }
+
+  try {
+    return await response.json();
+  } catch {
+    console.error("MiniFeed API response parsing failed", {
+      status: response.status,
+      endpoint: url.pathname,
+    });
+    throw new MiniFeedApiError(response.status);
+  }
+}
+
+export async function getFeedPage(cursor?: string): Promise<FeedPage> {
+  const url = new URL("/api/v1/posts", getMiniFeedApiUrl());
+
+  if (cursor !== undefined) {
+    url.searchParams.set("cursor", cursor);
+  }
+
+  try {
+    const page = parseFeedApiPage(await apiFetch(url));
+
+    return {
+      posts: page.items,
+      nextCursor: page.hasNext ? page.nextCursor : null,
+    };
+  } catch (error) {
+    if (error instanceof MiniFeedConfigurationError) {
+      throw error;
+    }
+
+    if (error instanceof MiniFeedApiError && error.status === 400) {
       throw new MiniFeedReadError("invalid-cursor");
     }
-  }
 
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("list_feed_posts", {
-    p_cursor_created_at: cursor?.createdAt ?? null,
-    p_cursor_id: cursor?.id ?? null,
-    p_limit: FEED_FETCH_SIZE,
-  });
+    if (error instanceof InvalidApiPayloadError) {
+      logInvalidPayload(url);
+    }
 
-  if (error) {
-    console.error("MiniFeed feed query failed", { code: error.code });
     throw new MiniFeedReadError("query-failed");
   }
-
-  const rows = data ?? [];
-  const pageRows = rows.slice(0, FEED_PAGE_SIZE);
-  const posts: FeedPost[] = pageRows.map((row) => ({
-    id: row.id,
-    authorName: row.author_name,
-    authorHandle: row.author_handle,
-    authorAvatarUrl: row.author_avatar_url,
-    imageUrl: row.image_url,
-    imageAlt: row.image_alt,
-    caption: row.caption,
-    createdAt: row.created_at,
-    commentCount: Number(row.comment_count),
-    recentComments: parseRecentComments(row.recent_comments),
-  }));
-
-  const lastPost = posts.at(-1);
-  const nextCursor =
-    rows.length > FEED_PAGE_SIZE && lastPost
-      ? encodeFeedCursor({ createdAt: lastPost.createdAt, id: lastPost.id })
-      : null;
-
-  return { posts, nextCursor };
-}
-
-type CommentAuthor = {
-  avatar_url: string | null;
-  username: string;
-};
-
-function getCommentAuthor(
-  value: CommentAuthor | CommentAuthor[] | null,
-): CommentAuthor | null {
-  return Array.isArray(value) ? (value[0] ?? null) : value;
 }
 
 export async function getPostDetail(postId: string): Promise<PostDetail | null> {
@@ -113,80 +283,35 @@ export async function getPostDetail(postId: string): Promise<PostDetail | null> 
     return null;
   }
 
-  const supabase = await createClient();
-  const postResult = await supabase
-    .from("posts")
-    .select(
-      "id, author_name, author_handle, author_avatar_url, image_url, image_alt, caption, created_at",
-    )
-    .eq("id", postId)
-    .maybeSingle();
-
-  if (postResult.error) {
-    console.error("MiniFeed post query failed", {
-      code: postResult.error.code,
-    });
-    throw new MiniFeedReadError("query-failed");
-  }
-
-  if (!postResult.data) {
-    return null;
-  }
-
-  const { data: commentRows, error: commentsError } = await supabase
-    .from("comments")
-    .select(
-      "id, post_id, author_id, body, created_at, author:profiles!comments_author_id_fkey(username, avatar_url)",
-    )
-    .eq("post_id", postId)
-    .order("created_at", { ascending: true })
-    .order("id", { ascending: true });
-
-  if (commentsError) {
-    console.error("MiniFeed comment query failed", {
-      code: commentsError.code,
-    });
-    throw new MiniFeedReadError("query-failed");
-  }
-
-  let viewerId: string | null = null;
+  const url = new URL(
+    `/api/v1/posts/${encodeURIComponent(postId)}`,
+    getMiniFeedApiUrl(),
+  );
 
   try {
-    const claimsResult = await supabase.auth.getClaims();
-    viewerId =
-      claimsResult.error || typeof claimsResult.data?.claims?.sub !== "string"
-        ? null
-        : claimsResult.data.claims.sub;
-  } catch {
-    // Public post and comment reads remain available if identity lookup fails.
+    const detail = await apiFetch(url);
+
+    if (!isPostDetail(detail)) {
+      throw new InvalidApiPayloadError();
+    }
+
+    return detail;
+  } catch (error) {
+    if (error instanceof MiniFeedConfigurationError) {
+      throw error;
+    }
+
+    if (
+      error instanceof MiniFeedApiError &&
+      (error.status === 400 || error.status === 404)
+    ) {
+      return null;
+    }
+
+    if (error instanceof InvalidApiPayloadError) {
+      logInvalidPayload(url);
+    }
+
+    throw new MiniFeedReadError("query-failed");
   }
-
-  const comments: PostComment[] = (commentRows ?? []).map((comment) => {
-    const author = getCommentAuthor(comment.author);
-
-    return {
-      id: comment.id,
-      postId: comment.post_id,
-      authorId: comment.author_id,
-      authorUsername:
-        author?.username ??
-        `guest-${comment.author_id.replaceAll("-", "").slice(0, 6)}`,
-      authorAvatarUrl: author?.avatar_url ?? null,
-      body: comment.body,
-      createdAt: comment.created_at,
-      isOwner: viewerId === comment.author_id,
-    };
-  });
-
-  return {
-    id: postResult.data.id,
-    authorName: postResult.data.author_name,
-    authorHandle: postResult.data.author_handle,
-    authorAvatarUrl: postResult.data.author_avatar_url,
-    imageUrl: postResult.data.image_url,
-    imageAlt: postResult.data.image_alt,
-    caption: postResult.data.caption,
-    createdAt: postResult.data.created_at,
-    comments,
-  };
 }

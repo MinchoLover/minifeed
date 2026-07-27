@@ -3,7 +3,6 @@ import Link from "next/link";
 import { ChevronLeft, MessageCircle } from "lucide-react";
 
 import { Avatar } from "@/components/minifeed/avatar";
-import { CommentForm } from "@/components/minifeed/comment-form";
 import { CommentList } from "@/components/minifeed/comment-list";
 import { formatPostDate } from "@/lib/minifeed/format";
 import type { PostDetail as PostDetailType } from "@/lib/minifeed/types";
@@ -62,7 +61,9 @@ export function PostDetail({ post }: { post: PostDetailType }) {
           </h2>
         </div>
 
-        <CommentForm postId={post.id} />
+        <div className="my-5 rounded-md border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+          댓글 작성 기능은 백엔드 인증 구현 후 제공됩니다.
+        </div>
 
         {post.comments.length > 0 ? (
           <CommentList comments={post.comments} />
@@ -70,7 +71,7 @@ export function PostDetail({ post }: { post: PostDetailType }) {
           <div className="py-12 text-center" role="status">
             <p className="font-medium">아직 댓글이 없습니다</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              첫 댓글을 남겨보세요.
+              댓글 작성 기능은 추후 제공됩니다.
             </p>
           </div>
         )}

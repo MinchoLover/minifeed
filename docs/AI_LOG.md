@@ -35,3 +35,39 @@
 - 실제로 실행한 검증: Playwright를 반복 실행했다. 첫 실행은 navigation timeout, 두 번째는 dev 캐시 충돌, 최종 실행은 2 PASS/4 SKIPPED로 종료했다. 독립 `curl`로 not-found UI 내용도 확인했다.
 - 수정한 사항: Proxy/provider fetch timeout과 유효 경로 조건을 추가하고 헤더 원격 claims 조회를 제거했다. Playwright worker를 1로 고정하고 HTTP status 대신 route-level not-found UI를 검사했다.
 - 최종 판단: provider 없이 실행 가능한 브라우저 상태는 통과했다. live 네 개는 명세만 존재하며 migration/Anonymous Sign-Ins 적용 전에는 통과로 보고하지 않는다.
+
+## 2026-07-27 - Spring API read-only 전환
+
+- 작업 내용: Git 상태와 필수 지침, Supabase 읽기 경로, Server Action,
+  상세·댓글 UI, 환경 검사, Proxy, 테스트와 문서를 조사하고 별도 Spring API
+  경계로 전환했다.
+- AI가 제안하거나 생성한 내용: 서버 전용 `getMiniFeedApiUrl`/`apiFetch`,
+  DTO runtime guard, `items -> posts` 변환, HTTP status별 오류 매핑, opaque
+  cursor 단위 테스트, 읽기 전용 댓글 안내를 구현했다.
+- 검토한 위험: 내부 API 주소의 브라우저 노출, cursor 재생성, ProblemDetail
+  detail/DB 주소 로그 노출, `isOwner=true`에서 미지원 DELETE 호출, 제품 경로의
+  잔여 Supabase 인증 요청, 사용자 미추적 문서 손상을 확인했다.
+- 수정한 사항: `MINIFEED_API_URL` 접근을 `server-only`에 한정하고
+  URL/URLSearchParams를 사용했다. 서버 로그는 status/path/safe title만
+  남기고, 제품 화면에서 댓글 폼·삭제 버튼과 Supabase Proxy 인증을 제거했다.
+  Supabase 참고 파일은 보존했다.
+- 실제로 실행한 검증: `npm ci` 489 packages, 새 API/읽기 전용 test, lint,
+  typecheck, 전체 unit 7 files/37 tests, Next production build와 최종
+  `npm run check`가 PASS했다. 환경 누락/invalid UUID 2개와 Spring live
+  Playwright 5개가 각각 PASS했다.
+- 교정: 첫 typecheck는 오래된 `.next/types/* 2.ts` 중복 생성물과 Vitest
+  matcher 제네릭 4곳 때문에 실패했다. matcher를 올바르게 수정하고 build로
+  생성물을 재생성한 뒤 typecheck를 다시 실행해 PASS를 확인했다.
+- 실행 환경 구분: 첫 check build와 Playwright webServer는 샌드박스 포트
+  바인딩 `EPERM`으로 실패했고 허용된 환경의 동일 명령은 정상 실행됐다.
+  이미 실행 중인 `localhost:3000`을 종료하지 않고 같은 origin을 사용하는 임시
+  Playwright 설정으로 live 검사를 수행한 뒤 설정 파일을 제거했다.
+- live에서 발견·수정한 문제: Node와 Chrome의 `ko-KR` day-period 결과가 달라
+  hydration mismatch가 발생했고 더 보기 상호작용이 멈췄다. 서울 시간을
+  결정적인 24시간 문자열로 바꾸고 회귀 테스트를 추가했다. API URL 설정 후
+  production build가 Spring을 호출하던 문제는 `/`를 force-dynamic으로
+  전환해 build-time provider 의존성을 제거했다.
+- 최종 판단: mock API 경계, production build, Spring/PostgreSQL health,
+  feed/detail, live 더 보기·상세·읽기 전용 댓글·직접 요청 부재가 통과했다.
+  실제 API 중지 오류 화면은 실행하지 않았으며 댓글 작성·삭제·인증은 완료
+  기능이 아니다.

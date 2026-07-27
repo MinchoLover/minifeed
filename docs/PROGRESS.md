@@ -40,7 +40,41 @@
 - Push 결과: 기존 `origin`에 새 브랜치가 생성되고 upstream tracking이 설정됐다.
 - 관련 커밋: `96042e3 docs: complete setup and development records`
 
-## 남은 provider 작업
+## 2026-07-15 당시 남은 provider 작업 (역사적 참고)
 
 - Supabase에서 migration/seed 적용과 Anonymous Sign-Ins 활성화
 - `E2E_SUPABASE_READY=1`로 네 개 live Playwright 명세 실행
+
+## 2026-07-27 - Spring API 읽기 경로 전환
+
+- 진행 단계: 기존 Supabase 제품 읽기를 별도 Spring Boot REST API로
+  전환했다.
+- 완료한 작업: `MINIFEED_API_URL` 서버 전용 설정, `apiFetch`, runtime DTO
+  검증, `items -> posts` 변환, opaque cursor 전달, 상세 400/404 처리,
+  network/500 오류 처리를 구현했다. 더 보기는 기존 Server Action을 유지했다.
+- 환경 분리: `hasSupabaseEnvVars`와 `hasMiniFeedApiUrl`을 분리하고 Supabase
+  Proxy가 `/`와 `/posts/[postId]`에서 네트워크 인증을 실행하지 않게 했다.
+- 댓글 경계: 목록 읽기는 유지하고 작성 안내로 교체했다. 댓글 폼과 삭제 버튼은
+  import graph에서 제거해 `isOwner=true`여도 mutation UI가 노출되지 않는다.
+- 보존: Supabase client, migration/seed, dependencies, 기존 댓글 Server
+  Action과 컴포넌트 파일은 삭제하지 않았다.
+- 테스트: Spring fetch mock과 읽기 전용 owner 댓글 단위 테스트를 추가했다.
+  `npm ci` PASS, lint PASS, typecheck PASS, 전체 unit 7 files/37 tests PASS,
+  production build와 최종 `npm run check` PASS를 확인했다.
+- 발견한 문제: 최초 typecheck에서 `.next/types`의 오래된 `* 2.ts` 생성
+  산출물이 중복 선언을 만들었다. production build가 `.next`를 정상
+  재생성한 뒤 같은 typecheck가 PASS했다.
+- Git: 기존 미추적 사용자 문서 4개를 보존했으며 사용자 지시에 따라 commit과
+  Push를 실행하지 않았다.
+- 실제 연동 상태: Docker Desktop과 PostgreSQL/Spring 기동 후 health `UP`,
+  hello, 첫 10개 feed와 opaque next cursor, 테스트 상세와 댓글 3개 응답을
+  확인했다. live Playwright는 5 PASS/2 조건부 SKIPPED였다. 첫 피드, 더 보기
+  후 12개 unique IDs, 모바일, 상세 댓글, 쓰기 UI 미노출, 브라우저의 8080 직접
+  요청 부재가 통과했다.
+- live 교정: 서버는 `오전`, Chrome은 `AM`으로 날짜를 렌더링해 hydration이
+  깨지고 더 보기가 멈췄다. 서울 시간을 locale day-period 없는 24시간 문자열로
+  조립하고 회귀 테스트를 추가했다. API URL이 있는 build가 `/`를 prerender하며
+  Spring에 연결하려던 문제는 피드 루트를 동적 렌더링해 제거했다.
+- 샌드박스 기록: 첫 `npm run check` build와 첫 Playwright는 로컬 포트
+  바인딩 `EPERM`으로 실패했다. 같은 명령을 허용된 환경에서 재실행해 check
+  PASS와 E2E 2 PASS/5 SKIPPED를 확인했다.
