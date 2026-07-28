@@ -56,6 +56,11 @@ export type CommentFormState = {
   status: "idle" | "error" | "success";
   message: string;
   body: string;
+  authorUsername: string;
+  fieldErrors: {
+    authorUsername?: string;
+    body?: string;
+  };
   resetKey: number;
 };
 

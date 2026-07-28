@@ -1,4 +1,5 @@
 import { Avatar } from "@/components/minifeed/avatar";
+import { DeleteCommentButton } from "@/components/minifeed/delete-comment-button";
 import { formatPostDate, formatUsername } from "@/lib/minifeed/format";
 import type { PostComment } from "@/lib/minifeed/types";
 
@@ -31,6 +32,12 @@ export function CommentList({ comments }: { comments: PostComment[] }) {
                     {formatPostDate(comment.createdAt)}
                   </time>
                 </div>
+                {comment.isOwner ? (
+                  <DeleteCommentButton
+                    postId={comment.postId}
+                    commentId={comment.id}
+                  />
+                ) : null}
               </div>
               <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6">
                 {comment.body}

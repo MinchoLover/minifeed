@@ -6,7 +6,7 @@ import { hasMiniFeedApiUrl } from "@/lib/minifeed/env";
 
 export function AppHeader() {
   const viewerLabel = hasMiniFeedApiUrl()
-    ? "게스트 · 읽기 전용"
+    ? "게스트 댓글"
     : "설정 필요";
 
   return (

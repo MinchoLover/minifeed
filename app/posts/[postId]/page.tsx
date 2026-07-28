@@ -4,6 +4,7 @@ import { PostDetail } from "@/components/minifeed/post-detail";
 import { SetupState } from "@/components/minifeed/setup-state";
 import { getPostDetail } from "@/lib/minifeed/data";
 import { hasMiniFeedApiUrl } from "@/lib/minifeed/env";
+import { getGuestIdForRead } from "@/lib/minifeed/guest";
 import { isUuid } from "@/lib/minifeed/validation";
 
 export default async function PostPage({
@@ -25,7 +26,7 @@ export default async function PostPage({
     );
   }
 
-  const post = await getPostDetail(postId);
+  const post = await getPostDetail(postId, await getGuestIdForRead());
 
   if (!post) {
     notFound();

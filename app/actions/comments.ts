@@ -1,152 +1,175 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { isAuthSessionMissingError } from "@supabase/supabase-js";
 
-import { createClient } from "@/lib/supabase/server";
+import {
+  createPostComment,
+  deletePostComment,
+  MiniFeedApiError,
+} from "@/lib/minifeed/data";
+import {
+  getOrCreateGuestId,
+  saveGuestUsername,
+} from "@/lib/minifeed/guest";
 import type {
   CommentFormState,
   DeleteCommentResult,
 } from "@/lib/minifeed/types";
-import { isUuid, validateCommentBody } from "@/lib/minifeed/validation";
+import {
+  isUuid,
+  validateAuthorUsername,
+  validateCommentBody,
+} from "@/lib/minifeed/validation";
 
 const WRITE_ERROR_MESSAGE =
   "댓글을 등록하지 못했습니다. 잠시 후 다시 시도해 주세요.";
 
-async function getOrCreateCommentUser(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-) {
-  const { data, error } = await supabase.auth.getUser();
-
-  if (data.user) {
-    return { userId: data.user.id, error: null };
-  }
-
-  if (error && !isAuthSessionMissingError(error)) {
-    console.error("MiniFeed authenticated user verification failed", {
-      code: error.code,
-    });
-    return { userId: null, error: WRITE_ERROR_MESSAGE };
-  }
-
-  const anonymousResult = await supabase.auth.signInAnonymously();
-
-  if (anonymousResult.error || !anonymousResult.data.user) {
-    console.error("MiniFeed anonymous sign-in failed", {
-      code: anonymousResult.error?.code,
-    });
-    return {
-      userId: null,
-      error: "익명 로그인을 사용할 수 없습니다. Supabase 인증 설정을 확인해 주세요.",
-    };
-  }
-
-  return { userId: anonymousResult.data.user.id, error: null };
+function errorState(
+  previousState: CommentFormState,
+  body: string,
+  authorUsername: string,
+  message: string,
+  fieldErrors: CommentFormState["fieldErrors"] = {},
+): CommentFormState {
+  return {
+    status: "error",
+    message,
+    body,
+    authorUsername,
+    fieldErrors,
+    resetKey: previousState.resetKey,
+  };
 }
 
 export async function createComment(
+  postId: string,
   previousState: CommentFormState,
   formData: FormData,
 ): Promise<CommentFormState> {
-  const rawPostId = formData.get("postId");
   const rawBody = formData.get("body");
+  const rawAuthorUsername = formData.get("authorUsername");
   const bodyForRecovery = typeof rawBody === "string" ? rawBody : "";
+  const authorUsernameForRecovery =
+    typeof rawAuthorUsername === "string" ? rawAuthorUsername : "";
 
-  if (!isUuid(rawPostId)) {
-    return {
-      status: "error",
-      message: "게시물 정보를 확인할 수 없습니다.",
-      body: bodyForRecovery,
-      resetKey: previousState.resetKey,
-    };
+  if (!isUuid(postId)) {
+    return errorState(
+      previousState,
+      bodyForRecovery,
+      authorUsernameForRecovery,
+      "게시물 정보를 확인할 수 없습니다.",
+    );
   }
 
-  const validation = validateCommentBody(rawBody);
+  const usernameValidation = validateAuthorUsername(rawAuthorUsername);
+  const bodyValidation = validateCommentBody(rawBody);
 
-  if (!validation.ok) {
-    return {
-      status: "error",
-      message: validation.message,
-      body: bodyForRecovery,
-      resetKey: previousState.resetKey,
-    };
+  if (!usernameValidation.ok || !bodyValidation.ok) {
+    return errorState(
+      previousState,
+      bodyForRecovery,
+      authorUsernameForRecovery,
+      "입력 내용을 확인해 주세요.",
+      {
+        ...(!usernameValidation.ok
+          ? { authorUsername: usernameValidation.message }
+          : {}),
+        ...(!bodyValidation.ok ? { body: bodyValidation.message } : {}),
+      },
+    );
   }
 
-  const supabase = await createClient();
-  const authenticated = await getOrCreateCommentUser(supabase);
+  try {
+    const guestId = await getOrCreateGuestId();
+    await createPostComment(postId, guestId, {
+      authorUsername: usernameValidation.authorUsername,
+      body: bodyValidation.body,
+    });
+    await saveGuestUsername(usernameValidation.authorUsername);
+  } catch (error) {
+    if (error instanceof MiniFeedApiError && error.status === 400) {
+      return errorState(
+        previousState,
+        bodyForRecovery,
+        authorUsernameForRecovery,
+        "입력 내용을 확인해 주세요.",
+        {
+          ...(error.fieldErrors.authorUsername
+            ? { authorUsername: "사용자 이름을 확인해 주세요." }
+            : {}),
+          ...(error.fieldErrors.body
+            ? { body: "댓글 내용을 확인해 주세요." }
+            : {}),
+        },
+      );
+    }
 
-  if (!authenticated.userId) {
-    return {
-      status: "error",
-      message: authenticated.error ?? WRITE_ERROR_MESSAGE,
-      body: bodyForRecovery,
-      resetKey: previousState.resetKey,
-    };
-  }
+    if (error instanceof MiniFeedApiError && error.status === 404) {
+      return errorState(
+        previousState,
+        bodyForRecovery,
+        authorUsernameForRecovery,
+        "게시글 또는 댓글을 찾을 수 없습니다.",
+      );
+    }
 
-  const { error } = await supabase.from("comments").insert({
-    post_id: rawPostId,
-    body: validation.body,
-  });
+    if (error instanceof MiniFeedApiError && error.status === 409) {
+      return errorState(
+        previousState,
+        bodyForRecovery,
+        authorUsernameForRecovery,
+        "이미 사용 중인 사용자 이름입니다.",
+        { authorUsername: "이미 사용 중인 사용자 이름입니다." },
+      );
+    }
 
-  if (error) {
-    console.error("MiniFeed comment insert failed", { code: error.code });
-    return {
-      status: "error",
-      message: WRITE_ERROR_MESSAGE,
-      body: bodyForRecovery,
-      resetKey: previousState.resetKey,
-    };
+    return errorState(
+      previousState,
+      bodyForRecovery,
+      authorUsernameForRecovery,
+      WRITE_ERROR_MESSAGE,
+    );
   }
 
   revalidatePath("/");
-  revalidatePath(`/posts/${rawPostId}`);
+  revalidatePath(`/posts/${postId}`);
 
   return {
     status: "success",
     message: "댓글을 등록했습니다.",
     body: "",
+    authorUsername: usernameValidation.authorUsername,
+    fieldErrors: {},
     resetKey: previousState.resetKey + 1,
   };
 }
 
 export async function deleteComment(
+  postId: string,
   commentId: string,
 ): Promise<DeleteCommentResult> {
-  if (!isUuid(commentId)) {
+  if (!isUuid(postId) || !isUuid(commentId)) {
     return { ok: false, message: "댓글 정보를 확인할 수 없습니다." };
   }
 
-  const supabase = await createClient();
-  const { data: userData, error: userError } = await supabase.auth.getUser();
+  try {
+    await deletePostComment(postId, commentId, await getOrCreateGuestId());
+  } catch (error) {
+    if (error instanceof MiniFeedApiError && error.status === 403) {
+      return { ok: false, message: "본인이 작성한 댓글만 삭제할 수 있습니다." };
+    }
 
-  if (userError || !userData.user) {
-    return { ok: false, message: "댓글 삭제 권한을 확인할 수 없습니다." };
-  }
+    if (error instanceof MiniFeedApiError && error.status === 404) {
+      return { ok: false, message: "게시글 또는 댓글을 찾을 수 없습니다." };
+    }
 
-  const { data: deletedComment, error: deleteError } = await supabase
-    .from("comments")
-    .delete()
-    .eq("id", commentId)
-    .eq("author_id", userData.user.id)
-    .select("post_id")
-    .maybeSingle();
-
-  if (deleteError) {
-    console.error("MiniFeed comment delete failed", {
-      code: deleteError.code,
-    });
-    return { ok: false, message: "댓글을 삭제하지 못했습니다." };
-  }
-
-  if (!deletedComment) {
     return {
       ok: false,
-      message: "댓글이 없거나 본인 댓글이 아닙니다.",
+      message: "댓글을 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.",
     };
   }
 
   revalidatePath("/");
-  revalidatePath(`/posts/${deletedComment.post_id}`);
+  revalidatePath(`/posts/${postId}`);
   return { ok: true };
 }

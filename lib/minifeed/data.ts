@@ -27,8 +27,13 @@ export class MiniFeedReadError extends Error {
   }
 }
 
-class MiniFeedApiError extends Error {
-  constructor(public readonly status: number | null) {
+type ApiFieldErrors = Partial<Record<"authorUsername" | "body", true>>;
+
+export class MiniFeedApiError extends Error {
+  constructor(
+    public readonly status: number | null,
+    public readonly fieldErrors: ApiFieldErrors = {},
+  ) {
     super("MiniFeed API request failed");
     this.name = "MiniFeedApiError";
   }
@@ -169,6 +174,19 @@ function safeProblemTitle(value: unknown) {
   return title;
 }
 
+function problemFieldErrors(value: unknown): ApiFieldErrors {
+  if (!isRecord(value) || !isRecord(value.errors)) {
+    return {};
+  }
+
+  return {
+    ...(Object.hasOwn(value.errors, "authorUsername")
+      ? { authorUsername: true }
+      : {}),
+    ...(Object.hasOwn(value.errors, "body") ? { body: true } : {}),
+  };
+}
+
 function logInvalidPayload(url: URL) {
   console.error("MiniFeed API response validation failed", {
     status: 200,
@@ -202,12 +220,33 @@ export function getMiniFeedApiUrl() {
   }
 }
 
-export async function apiFetch(url: URL): Promise<unknown> {
+type ApiFetchOptions = {
+  method?: "DELETE" | "GET" | "POST";
+  body?: string;
+  guestId?: string;
+  expectJson?: boolean;
+};
+
+export async function apiFetch(
+  url: URL,
+  {
+    method = "GET",
+    body,
+    guestId,
+    expectJson = true,
+  }: ApiFetchOptions = {},
+): Promise<unknown> {
   let response: Response;
 
   try {
     response = await fetch(url, {
-      headers: { Accept: "application/json" },
+      method,
+      headers: {
+        Accept: "application/json",
+        ...(body ? { "Content-Type": "application/json" } : {}),
+        ...(guestId ? { "X-Guest-Id": guestId } : {}),
+      },
+      ...(body ? { body } : {}),
       cache: "no-store",
       signal: AbortSignal.timeout(API_REQUEST_TIMEOUT_MS),
     });
@@ -221,9 +260,12 @@ export async function apiFetch(url: URL): Promise<unknown> {
 
   if (!response.ok) {
     let title: string | undefined;
+    let fieldErrors: ApiFieldErrors = {};
 
     try {
-      title = safeProblemTitle(await response.json());
+      const problem = await response.json();
+      title = safeProblemTitle(problem);
+      fieldErrors = problemFieldErrors(problem);
     } catch {
       // The response body is intentionally not logged.
     }
@@ -233,7 +275,11 @@ export async function apiFetch(url: URL): Promise<unknown> {
       endpoint: url.pathname,
       ...(title ? { title } : {}),
     });
-    throw new MiniFeedApiError(response.status);
+    throw new MiniFeedApiError(response.status, fieldErrors);
+  }
+
+  if (!expectJson) {
+    return undefined;
   }
 
   try {
@@ -278,7 +324,10 @@ export async function getFeedPage(cursor?: string): Promise<FeedPage> {
   }
 }
 
-export async function getPostDetail(postId: string): Promise<PostDetail | null> {
+export async function getPostDetail(
+  postId: string,
+  guestId?: string,
+): Promise<PostDetail | null> {
   if (!isUuid(postId)) {
     return null;
   }
@@ -289,7 +338,7 @@ export async function getPostDetail(postId: string): Promise<PostDetail | null> 
   );
 
   try {
-    const detail = await apiFetch(url);
+    const detail = await apiFetch(url, { guestId });
 
     if (!isPostDetail(detail)) {
       throw new InvalidApiPayloadError();
@@ -314,4 +363,44 @@ export async function getPostDetail(postId: string): Promise<PostDetail | null> 
 
     throw new MiniFeedReadError("query-failed");
   }
+}
+
+export async function createPostComment(
+  postId: string,
+  guestId: string,
+  input: { authorUsername: string; body: string },
+): Promise<PostComment> {
+  const url = new URL(
+    `/api/v1/posts/${encodeURIComponent(postId)}/comments`,
+    getMiniFeedApiUrl(),
+  );
+  const result = await apiFetch(url, {
+    method: "POST",
+    guestId,
+    body: JSON.stringify(input),
+  });
+
+  if (!isPostComment(result)) {
+    logInvalidPayload(url);
+    throw new MiniFeedApiError(500);
+  }
+
+  return result;
+}
+
+export async function deletePostComment(
+  postId: string,
+  commentId: string,
+  guestId: string,
+) {
+  const url = new URL(
+    `/api/v1/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`,
+    getMiniFeedApiUrl(),
+  );
+
+  await apiFetch(url, {
+    method: "DELETE",
+    guestId,
+    expectJson: false,
+  });
 }
