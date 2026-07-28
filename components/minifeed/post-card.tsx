@@ -8,9 +8,10 @@ import type { FeedPost } from "@/lib/minifeed/types";
 
 type PostCardProps = {
   post: FeedPost;
+  priority?: boolean;
 };
 
-export function PostCard({ post }: PostCardProps) {
+export function PostCard({ post, priority = false }: PostCardProps) {
   const postHref = `/posts/${post.id}`;
 
   return (
@@ -39,7 +40,7 @@ export function PostCard({ post }: PostCardProps) {
           src={post.imageUrl}
           alt={post.imageAlt}
           fill
-          priority={false}
+          priority={priority}
           sizes="(max-width: 672px) 100vw, 640px"
           className="object-cover transition-transform duration-200 motion-reduce:transition-none group-hover:scale-[1.01]"
         />

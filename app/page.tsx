@@ -3,10 +3,12 @@ import { Newspaper } from "lucide-react";
 import { FeedList } from "@/components/minifeed/feed-list";
 import { SetupState } from "@/components/minifeed/setup-state";
 import { getFeedPage } from "@/lib/minifeed/data";
-import { hasEnvVars } from "@/lib/utils";
+import { hasMiniFeedApiUrl } from "@/lib/minifeed/env";
+
+export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  if (!hasEnvVars) {
+  if (!hasMiniFeedApiUrl()) {
     return (
       <main id="main-content" className="mx-auto w-full max-w-2xl px-4 sm:px-6">
         <SetupState />

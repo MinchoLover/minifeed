@@ -3,8 +3,8 @@ import Link from "next/link";
 import { ChevronLeft, MessageCircle } from "lucide-react";
 
 import { Avatar } from "@/components/minifeed/avatar";
-import { CommentForm } from "@/components/minifeed/comment-form";
 import { CommentList } from "@/components/minifeed/comment-list";
+import { CommentForm } from "@/components/minifeed/comment-form";
 import { formatPostDate } from "@/lib/minifeed/format";
 import type { PostDetail as PostDetailType } from "@/lib/minifeed/types";
 
@@ -70,7 +70,7 @@ export function PostDetail({ post }: { post: PostDetailType }) {
           <div className="py-12 text-center" role="status">
             <p className="font-medium">아직 댓글이 없습니다</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              첫 댓글을 남겨보세요.
+              첫 댓글을 남겨 보세요.
             </p>
           </div>
         )}

@@ -51,8 +51,8 @@ export function FeedList({ initialPage }: FeedListProps) {
   return (
     <>
       <div className="divide-y border-y" aria-busy={isPending}>
-        {posts.map((post) => (
-          <PostCard key={post.id} post={post} />
+        {posts.map((post, index) => (
+          <PostCard key={post.id} post={post} priority={index === 0} />
         ))}
       </div>
 

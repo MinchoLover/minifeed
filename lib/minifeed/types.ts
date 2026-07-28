@@ -18,6 +18,12 @@ export type FeedPost = {
   recentComments: RecentComment[];
 };
 
+export type FeedApiPage = {
+  items: FeedPost[];
+  hasNext: boolean;
+  nextCursor: string | null;
+};
+
 export type FeedPage = {
   posts: FeedPost[];
   nextCursor: string | null;
@@ -50,6 +56,11 @@ export type CommentFormState = {
   status: "idle" | "error" | "success";
   message: string;
   body: string;
+  authorUsername: string;
+  fieldErrors: {
+    authorUsername?: string;
+    body?: string;
+  };
   resetKey: number;
 };
 

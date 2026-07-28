@@ -22,7 +22,7 @@ export function CommentList({ comments }: { comments: PostComment[] }) {
               className="h-10 w-10"
             />
             <div className="min-w-0">
-              <div className="flex min-h-10 items-start gap-3">
+              <div className="flex min-h-10 items-start">
                 <div className="min-w-0 flex-1 pt-0.5">
                   <p className="truncate text-sm font-semibold">{username}</p>
                   <time
@@ -33,7 +33,10 @@ export function CommentList({ comments }: { comments: PostComment[] }) {
                   </time>
                 </div>
                 {comment.isOwner ? (
-                  <DeleteCommentButton commentId={comment.id} />
+                  <DeleteCommentButton
+                    postId={comment.postId}
+                    commentId={comment.id}
+                  />
                 ) : null}
               </div>
               <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6">
